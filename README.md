@@ -1,29 +1,47 @@
-方案一：API 替换法（最推荐：难度极低，转化极高）
-核心卖点：“如何用白菜价的国产大模型（DeepSeek/Qwen）平替 GPT-4，驱动你的 GitHub 智能工作流”
-技术难点：无。GitHub Agentic Workflows 必然支持自定义大模型接口（通常兼容 OpenAI 格式）。
-指南内容：
-在我们平台注册，获取 API Key 和专属 Endpoint URL。
-在 GitHub Repo 的 Settings -> Secrets 里填入这两个值。
-复制一段我们写好的 gh-aw Markdown 脚本。
-效果展现：每次提 PR，平台上的国产大模型就会自动用纯正的中文进行代码审查（Code Review），或者每天自动抓取 Issue 总结一份中文日报。
-产品思考：To-C 用户最痛的点是“GPT-4 API 太贵”。我们只提供通道，让他们用极低的成本玩转 GitHub 最新的黑科技，这是最直接的引流手段。
-方案二：提供开箱即用的“爆款”模板（营销放大器）
-核心卖点：“这三个开箱即用的 GitHub Agent 脚本，让你的开源项目瞬间高大上”
-你之前觉得方案三（模板）和我们产品无关，其实不然。模板是 API 的最佳载体。
-技术难点：极低。写几个高质量的 Prompt（提示词）+ Markdown。
-指南内容：
-如果只是给 API，小白不知道能干嘛。我们要把“场景”打包好。
-模板 A：自动翻译官。老外提了英文 Issue，调用我们的模型自动翻译成中文；你用中文回复，自动翻译成英文。
-模板 B：暴躁老哥 Code Reviewer。调一个性格微调过的国产模型，专门挑刺代码里的低级错误。
-效果展现：用户只需要 Copy 我们提供的模板，填上我们的 API 就能跑。
-产品思考：把我们的 API 和具体的“爽点”绑定。模板里直接写死 model: 我们的特色模型名称，形成自然的产品壁垒。
-方案三：云端 GPU Runner 挂载（面向硬核极客：中等难度，消耗算力）
-核心卖点：“突破 GitHub 算力限制，在 CI/CD 中直接跑开源本地大模型 / 训练任务”
-技术难点：中等。需要懂一点 Linux 基础命令。
-指南内容：
-GitHub 免费送的 Runner 只有可怜的 2 核 CPU。如果用户的 Agent 需要处理超大代码库的本地向量化（RAG），或者要在流水线里跑一下 SD 出个图，GitHub 根本扛不住。
-在我们的平台上“一键拉起”一个带 GPU 的容器镜像。
-打开容器终端，复制粘贴 GitHub 官方提供的一段 config.sh 代码（注册 Self-hosted Runner）。
-在 GitHub 工作流里加上 runs-on: self-hosted。
-效果展现：用户的 gh-aw 任务触发时，实际计算是在我们的 GPU 容器里飞速跑完的。
-产品思考：这个方案能直接消耗我们的容器和算力资源。适合打那些有极客精神、嫌弃 GitHub 官方 Runner 太慢、或者需要在流水线里跑重度计算的硬核开发者。
+# GitHub Agentic Workflows × 自有模型平台 整合调研
+
+## 三个方向
+
+| 方向 | 要点 |
+|------|------|
+| **方案一** | 平台提供 OpenAI 兼容 API，用户填 `OPENAI_BASE_URL` + Key，workflow 用我们模型跑日报/Code Review 等。 |
+| **方案二** | 提供开箱即用模板（自动翻译 Issue、Code Reviewer 等），把 API 和场景绑定，降低使用门槛。 |
+| **方案三** | 提供带 GPU 的 Self-hosted Runner 镜像，用户注册后 `runs-on: self-hosted`，消耗我们算力跑重度任务。 |
+
+当前优先实施**方案一**。
+
+---
+
+## 方案一：已实施步骤与难点
+
+### 操作步骤
+
+1. **安装 gh-aw**  
+   - 安装 `gh` 并 `gh auth login`。  
+   - 安装扩展：`gh extension install github/gh-aw`（国内可手动下载 [releases](https://github.com/github/gh-aw/releases) 的 `linux-amd64`，拷到 `~/.local/share/gh/extensions/gh-aw/gh-aw` 并 `chmod +x`）。
+
+2. **新建 workflow**  
+   - 在 `.github/workflows/` 下建 `.md` 文件（如 `test.md`），写 frontmatter + 自然语言说明。  
+   - `engine: codex`（字符串），API 配置放在顶层 `env:`：`OPENAI_API_KEY`、`OPENAI_BASE_URL`（我们平台地址）。
+
+3. **编译**  
+   - 在仓库根目录执行 `gh aw compile`，生成 `.lock.yml`。
+
+4. **配置 Secret**  
+   - 在 GitHub 仓库 Settings → Secrets → Actions 添加 `DRUN_MAAS_KEY`（平台 API Key）。
+
+5. **提交并触发**  
+   - 提交 `.md` 与 `.lock.yml`，在 Actions 页手动 Run 或 `gh aw run <workflow-name>`。
+
+### 难点与注意
+
+- **frontmatter 限制**：本机 gh-aw 的 schema 只允许 `engine: codex`（字符串），不能写 `engine.env`，故 API 配置需放在顶层 `env:`。
+- **标题必须 ASCII**：第一个一级标题会变成 job id（如 `workflow-每日仓库活动日报`），含中文会导致 Actions 表达式解析报错，需用英文 id（如 `# daily-repo-status`）。
+
+---
+
+## 当前阻塞：接口不一致
+
+Codex 请求的是 **`/v1/responses`**（OpenAI Responses API），而当前平台只提供 **`/v1/chat/completions`**（Chat Completions），导致 404，Agent 无法拿到模型输出，自然也不会写 JSONL、创建 Issue。
+
+**可选解决**：平台侧支持 `/v1/responses` 或做转发到现有 completions；或等待 gh-aw 提供仅使用 completions 的引擎/配置。
