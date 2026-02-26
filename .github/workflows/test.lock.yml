@@ -2,7 +2,7 @@
 # To update this file, edit the corresponding .md file and run:
 #   gh aw compile
 
-name: "每日仓库活动日报"
+name: "daily-repo-status"
 on:
   schedule:
   - cron: 0 9 * * *
@@ -13,14 +13,14 @@ permissions: {}
 concurrency:
   group: "gh-aw-${{ github.workflow }}"
 
-run-name: "每日仓库活动日报"
+run-name: "daily-repo-status"
 
 env:
   OPENAI_API_KEY: ${{ secrets.DRUN_MAAS_KEY }}
   OPENAI_BASE_URL: https://chat.d.run/v1
 
 jobs:
-  workflow-每日仓库活动日报:
+  daily-repo-status:
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -87,7 +87,7 @@ jobs:
         run: |
           mkdir -p /tmp/aw-prompts
           cat > /tmp/aw-prompts/prompt.txt << 'EOF'
-          # 每日仓库活动日报
+          # daily-repo-status
           
           根据近期仓库动态生成一份简洁的日报，并以 GitHub Issue 形式创建。
           
@@ -148,7 +148,7 @@ jobs:
               engine_name: "Codex",
               model: "",
               version: "",
-              workflow_name: "每日仓库活动日报",
+              workflow_name: "daily-repo-status",
               experimental: true,
               supports_tools_whitelist: true,
               supports_http_transport: false,
@@ -186,7 +186,7 @@ jobs:
           # Run codex with log capture
           codex exec \
             -c model=o4-mini \
-            --full-auto "$INSTRUCTION" 2>&1 | tee /tmp/每日仓库活动日报.log
+            --full-auto "$INSTRUCTION" 2>&1 | tee /tmp/daily-repo-status.log
         env:
           GITHUB_AW_SAFE_OUTPUTS: ${{ env.GITHUB_AW_SAFE_OUTPUTS }}
           GITHUB_STEP_SUMMARY: ${{ env.GITHUB_STEP_SUMMARY }}
@@ -576,7 +576,7 @@ jobs:
         if: always()
         uses: actions/github-script@v7
         env:
-          AGENT_LOG_FILE: /tmp/每日仓库活动日报.log
+          AGENT_LOG_FILE: /tmp/daily-repo-status.log
         with:
           script: |
             function main() {
@@ -806,12 +806,12 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: 每日仓库活动日报.log
-          path: /tmp/每日仓库活动日报.log
+          name: daily-repo-status.log
+          path: /tmp/daily-repo-status.log
           if-no-files-found: warn
 
   create_issue:
-    needs: workflow-每日仓库活动日报
+    needs: daily-repo-status
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -825,7 +825,7 @@ jobs:
         id: create_issue
         uses: actions/github-script@v7
         env:
-          GITHUB_AW_AGENT_OUTPUT: ${{ needs.workflow-每日仓库活动日报.outputs.output }}
+          GITHUB_AW_AGENT_OUTPUT: ${{ needs.daily-repo-status.outputs.output }}
           GITHUB_AW_ISSUE_TITLE_PREFIX: "[日报] "
           GITHUB_AW_ISSUE_LABELS: "report,daily"
         with:

@@ -17,7 +17,7 @@ safe-outputs:
 engine: codex
 ---
 
-# 每日仓库活动日报
+# daily-repo-status
 
 根据近期仓库动态生成一份简洁的日报，并以 GitHub Issue 形式创建。
 
